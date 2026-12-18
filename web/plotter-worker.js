@@ -43,7 +43,7 @@ self.onmessage = async (e) => {
     if (grow) {
       const lua = await ready, w = +grow.w, h = +grow.h, z = Math.min(4, Math.max(1, +grow.scale || 1)), seed = Math.round(+grow.seed), season = /^(spring|summer|autumn)$/.test(grow.season) ? grow.season : 'summer'
       try {
-        const text = await lua.doString(`return require("pen").grow(${w}, ${h}, { scale = ${z}, seed = ${seed}, visitors = ${!!grow.visitors}${season === 'summer' ? '' : `, season = "${season}"`} })`)
+        const text = await lua.doString(`return require("pen").grow(${w}, ${h}, { scale = ${z}, fern = true, seed = ${seed}, visitors = ${!!grow.visitors}${season === 'summer' ? '' : `, season = "${season}"`} })`)
         const b = await zip(text); self.postMessage({ id, text: b }, [b])
       } finally { lua.global.setTop(0) }           // or every page stays in memory
     } else {

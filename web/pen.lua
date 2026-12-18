@@ -112,11 +112,21 @@ local M = {}
 -- times their own size: the page they grow on is that much smaller), and florilegium-svg's other options
 function M.grow(w, h, o)
   local z = tonumber(o.scale) or 1 o.scale = nil Z = S * z
+  -- the fern at the root, which flor grows on two pages in five, on every page with fern = true: the
+  -- same draw is made from its stream, only its answer is yes, so the rest of the page is as it was
+  local fern = o.fern o.fern = nil
+  local rng0 = ink.rng
+  if fern then
+    local want = (math.floor(tonumber(o.seed) or 1) * 7919 + 131) * 7919 + 401     -- page 1's seed (florilegium.seed), then the fern's stream
+    ink.rng = function(s) local r = rng0(s) if s == want then local c, first = r.chance, true
+      r.chance = function(p) local v = c(p) if first then first = false return true end return v end end return r end
+  end
   local pw, ph = w / z, h / z
   groups, group, subs, cur, depth, lay, tag, organ, organs, places = {}, {}, {}, nil, 0, 5, "-", 0, 0, {}
   local q = { head = false, paper = { fmt("%.3fmm", pw), fmt("%.3fmm", ph) }, left = fmt("%.3fmm", pw - 5), right = "4mm", top = "8mm", bottom = "10mm", headsep = "1mm", footskip = "5mm" }
   for k, v in pairs(o) do q[k] = v end
   local _, _, more = require("florilegium-svg").page(q)
+  ink.rng = rng0
   groups[#groups] = nil                          -- the head rule, flushed last
   local out = { fmt("P %.2f %.2f", w, h), concat(places, "\n") }
   for _, G in ipairs(groups) do

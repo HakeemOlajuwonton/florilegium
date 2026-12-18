@@ -105,7 +105,7 @@ function brush(ps, ax, sp, R, edge, glow) {
 // ---------------------------------------------------------------- which pen: one name for flor's own inks, one for the plant's
 function names(what, p, z2 = 1) {
   const L = p.L, [r, g, b] = p.rgb, warm = r > b * 1.02, i = p.tag.indexOf(':'), kind = i < 0 ? '-' : p.tag.slice(0, i), col = i < 0 ? '' : p.tag.slice(i + 1), line = what === 'line' || what === 'rim' || what === 'deep'
-  const delft = warm ? 'accent' : line ? (what === 'rim' && ((L >= 0.65 && !p.stem) || p.ghost) ? 'pale' : 'dark') : p.ghost || L > 0.7 || what === 'wash' ? 'pale' : L < 0.37 ? 'dark' : 'mid'
+  const fr = kind === 'frond', delft = warm || kind === 'visitor' ? 'accent' : line ? (what === 'rim' && ((L >= 0.65 && !p.stem && !fr) || p.ghost) ? 'pale' : 'dark') : (p.ghost || L > 0.7 || what === 'wash') && !fr ? 'pale' : L < 0.37 ? 'dark' : 'mid'
   let own
   if (kind === 'visitor') own = warm ? 'ochre' : 'earth'
   else if (kind === 'shell' || kind === 'tracery') own = 'earth'
@@ -208,7 +208,7 @@ export function compose(text, o) {
     if (p.pending || p.white) return
     for (const q of p.ps) put('rim', ring(q), { self: q })
     if (p.stem) { for (let k = 1; k <= p.mw / (pen * 0.95) + 0.5; k++) for (const l of inset(p.ps[0], k * pen * 0.92)) put('rim', l, { in: 1 }); return }
-    const t = clamp((p.L - 0.25) / 0.67, 0, 1), B = p.bare.length ? 1 : 0, petal = !p.half && p.bare.length > 2, pale = p.ghost || t > 0.6, s1 = sp * (pale ? 2.2 : t < 0.3 ? 1 : 1.1), e = pen * 0.55
+    const t = clamp((p.L - 0.25) / 0.67, 0, p.tag.startsWith('frond') ? 0.35 : 1), B = p.bare.length ? 1 : 0, petal = !p.half && p.bare.length > 2, pale = p.ghost || t > 0.6, s1 = sp * (pale ? 2.2 : t < 0.3 ? 1 : 1.1), e = pen * 0.55
     const glow = petal && p.area > 60 ? (v) => clamp((v - 0.1) / 0.34, 0, 1) ** 0.8 : null
     for (const l of brush(p.ps, p.ax, s1, R, e, glow)) put('body', l, { in: 1, bare: B })
     if (glow) for (const l of brush(p.ps, p.ax, sp * 1.5, R, e, (v) => v > 0.56 ? 0 : clamp(1.15 - clamp((v - 0.1) / 0.34, 0, 1), 0, 1))) put('wash', l, { in: 1, bare: B })
