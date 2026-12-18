@@ -10,7 +10,11 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 // ---------------------------------------------------------------- the choices
 const PAPERS = { a1: ['A1', 594, 841], a2: ['A2', 420, 594], bed: ['23 × 29 inch', 584, 737], a3: ['A3', 297, 420], '11x14': ['11 × 14 inch', 279, 356], '9x12': ['9 × 12 inch', 229, 305] }
-const FULL = [[1, 'one garden deep'], [2, 'two gardens deep'], [3, 'three gardens deep']]
+const FULL = [[1, 'one garden deep'], [2, 'two gardens deep']]
+// how big the plants are drawn: 0 sizes one garden to the whole sheet, as flor grows one to its page
+const SIZES = [[0, 'sized to the sheet', 'one garden fills it, as flor fills a page'], [1, 'at their own size', 'the most plants, the smallest'], [1.5, 'half again their size'], [2, 'twice their size'], [3, 'three times their size', 'a few big ones']]
+const fitted = (w, h) => Math.max(1, Math.min(w / 205, h / 290))
+const plantSize = () => { const [w, h] = size(); return state.scale || fitted(w, h) }
 const PENS = [0.1, 0.2, 0.3, 0.4, 0.5]
 const HOURS = [0, 12, 24, 36, 48, 72, 96]
 const INKS = { black: '#1a1a1a', 'dark grey': '#4a4a4a', grey: '#8a8a8a', sepia: '#4b3621', brown: '#8b5a2b', ochre: '#c8962e', yellow: '#f2c230', orange: '#ec7a1c', red: '#d42a2a', 'dark red': '#8e1b25', pink: '#e8729a', magenta: '#c2297e', purple: '#6c3a9c', lavender: '#a58fd0', navy: '#1f2f6b', blue: '#2156c7', 'light blue': '#5aa9e6', turquoise: '#22a7b4', teal: '#137a6e', 'dark green': '#1e5a32', green: '#2f9a44', 'light green': '#8cc44a', olive: '#6b7a2a', sand: '#d8c08e' }
@@ -21,7 +25,7 @@ const DELFT = { dark: 'navy', mid: 'blue', pale: 'light blue', accent: 'brown' }
 const OWN = { stem: 'dark green', leaf: 'green', ochre: 'ochre', earth: 'sepia',
   'petal-blue': 'blue', 'petal-violet': 'purple', 'petal-pink': 'pink', 'petal-red': 'red', 'petal-orange': 'orange', 'petal-yellow': 'yellow', 'petal-green': 'light green', 'petal-white': 'lavender',
   'petal-blue+': 'navy', 'petal-violet+': 'navy', 'petal-pink+': 'magenta', 'petal-red+': 'dark red', 'petal-orange+': 'red', 'petal-yellow+': 'ochre', 'petal-green+': 'dark green', 'petal-white+': 'purple' }
-const DEFAULTS = { seed: 3, paper: 'a1', w: 594, h: 841, land: false, full: 1, season: 'summer', visitors: true, pen: 0.3, hours: 0, colours: 'delft', box: 'ref', most: 0, swap: '' }
+const DEFAULTS = { seed: 2, paper: 'a1', w: 594, h: 841, land: false, full: 1, scale: 0, season: 'summer', visitors: true, pen: 0.3, hours: 0, colours: 'delft', box: 'ref', most: 0, swap: '' }
 const state = { ...DEFAULTS }
 let swaps = {}                                   // pens the reader has changed: { 'navy': 'black', … }
 
@@ -34,7 +38,7 @@ function readHash() {
   for (const [k, d] of Object.entries(DEFAULTS)) { if (!p.has(k)) continue; const v = p.get(k); if (typeof d === 'number') { if (isFinite(+v)) state[k] = +v } else if (typeof d === 'boolean') state[k] = v === '1'; else if (v.length < 600) state[k] = v }
   if (state.paper !== 'own' && !Object.hasOwn(PAPERS, state.paper)) state.paper = 'a1'
   state.w = clamp(Math.round(state.w), 100, 900); state.h = clamp(Math.round(state.h), 100, 1200)
-  state.seed = clamp(Math.round(state.seed) || 1, 1, 999999); state.full = clamp(Math.round(state.full), 1, 3); state.hours = clamp(state.hours, 0, 200); state.pen = state.pen ? clamp(state.pen, 0.05, 1) : state.hours ? 0 : 0.3
+  state.seed = clamp(Math.round(state.seed) || 1, 1, 999999); state.full = clamp(Math.round(state.full), 1, 2); if (!SIZES.some(([v]) => v === state.scale)) state.scale = 0; state.hours = clamp(state.hours, 0, 200); state.pen = state.pen ? clamp(state.pen, 0.05, 1) : state.hours ? 0 : 0.3
   if (!['spring', 'summer', 'autumn'].includes(state.season)) state.season = 'summer'
   if (!['delft', 'own'].includes(state.colours)) state.colours = 'delft'
   if (!Object.hasOwn(BOXES, state.box)) state.box = 'ref'
@@ -53,7 +57,7 @@ const COLOURS = [['delft', 'Delft blue, with copper'], ['own', 'the plants’ ow
 const MOST = [[0, 'as many pens as it needs'], [12, 'twelve pens at most'], [8, 'eight pens at most'], [6, 'six pens at most'], [5, 'five pens at most'], [4, 'four pens at most'], [3, 'three pens at most'], [2, 'two pens at most']]
 function colophon() {
   const s = state
-  $('#colophon').innerHTML = `This sheet is ${term('paper', paperName())}, ${term('land', s.land ? 'sideways' : 'upright')}, and it grows ${term('full', word(s.full, FULL))}
+  $('#colophon').innerHTML = `This sheet is ${term('paper', paperName())}, ${term('land', s.land ? 'sideways' : 'upright')}, and it grows ${term('full', word(s.full, FULL))}, its plants ${term('scale', word(s.scale, SIZES))},
     from seed <span class="nowrap"><button class="stepper" data-step="-1" aria-label="Previous seed">‹</button>${term('seed', s.seed)}<button class="stepper" data-step="1" aria-label="Next seed">›</button></span>
     in ${term('season', s.season)}. It is drawn in ${term('colours', word(s.colours, COLOURS))}, with ${term('box', BOXES[s.box][0])} and ${term('most', word(s.most, MOST))},
     ${s.hours ? `to take about ${term('hours', s.hours + ' hours')}` : term('hours', 'for as long as it takes')}, with ${s.pen ? `a ${term('pen', s.pen + ' mm')} pen` : term('pen', 'whichever pen suits that')}.
@@ -63,7 +67,8 @@ function choices(k) {
   switch (k) {
     case 'paper': return Object.entries(PAPERS).map(([v, [n, w, h]]) => [v, n, `${w} × ${h} mm`])
     case 'land': return [[false, 'upright'], [true, 'sideways']]
-    case 'full': return [[1, 'one garden deep', 'paper shows between the plants'], [2, 'two gardens deep', 'a second one fills the gaps from behind'], [3, 'three gardens deep', 'hardly any paper left']]
+    case 'full': return [[1, 'one garden deep', 'paper shows between the plants'], [2, 'two gardens deep', 'a second one fills the gaps from behind']]
+    case 'scale': return SIZES
     case 'season': return [['spring', 'spring', 'more buds'], ['summer', 'summer'], ['autumn', 'autumn', 'turned leaves, falling petals']]
     case 'colours': return COLOURS
     case 'box': return Object.entries(BOXES).map(([v, [n]]) => [v, n])
@@ -167,13 +172,13 @@ const bar = (f) => { $('#bar').style.transform = `scaleX(${f})` }
 let trim = [null, 1]                              // how far the guess of the hours was out on this sheet, once it has been laid
 async function render(again) {
   const my = ++turn; drop(); const [w, h] = size(), t0 = again || performance.now(); sheet = { w, h }; $('#download').disabled = true
-  const key = [w, h, state.seed, state.full, state.season, state.visitors].join('|'); if (key !== grownKey) { grownKey = key; gardens = plan({ w, h, seed: state.seed, full: state.full }); const keep = new Set(gardens.map(gkey)); for (const k of recordings.keys()) if (!keep.has(k)) recordings.delete(k) }
+  const z = plantSize(), key = [w, h, state.seed, state.full, z, state.season, state.visitors].join('|'); if (key !== grownKey) { grownKey = key; gardens = plan({ w, h, seed: state.seed, full: state.full, scale: z }); gardens.forEach((g) => { g.z = z }); const keep = new Set(gardens.map(gkey)); for (const k of recordings.keys()) if (!keep.has(k)) recordings.delete(k) }
   const tkey = [key, state.hours, state.pen].join('|'); if (trim[0] !== tkey) trim = [tkey, 1]
   const G = gardens, plants = G.length === 1 ? 'the garden' : `${G.length} gardens`
   try {
     let pen = state.pen, spacing = state.pen * 1.08, end = ''; const goal = state.hours
     pieces = []; blank(); showPens(); say(`Growing ${plants}…`); bar(0.01)
-    const text = G.map((g) => { const k = gkey(g); if (!recordings.has(k)) recordings.set(k, null); return recordings.get(k) ? Promise.resolve(recordings.get(k)) : ask({ grow: { w: g.w, h: g.h, seed: g.seed, season: state.season, visitors: state.visitors } }).then((r) => { recordings.set(k, r.text); return r.text }) })
+    const text = G.map((g) => { const k = gkey(g); if (!recordings.has(k)) recordings.set(k, null); return recordings.get(k) ? Promise.resolve(recordings.get(k)) : ask({ grow: { w: g.w, h: g.h, scale: g.z, seed: g.seed, season: state.season, visitors: state.visitors } }).then((r) => { recordings.set(k, r.text); return r.text }) })
     let grown = 0; text.forEach((p) => p.then(() => { if (my === turn) { grown++; bar(grown / G.length * (goal ? 0.6 : 0.8)); if (grown < G.length) say(`Growing ${plants}: ${grown} of ${G.length}…`) } }, () => {}))
     if (goal) { await Promise.all(text); if (my !== turn) return; say('Finding the pen and the spacing that take that long…'); [pen, spacing, end] = await suit(G, text, goal); if (my !== turn) return }
     used = { pen, spacing }; const cover = new Cover(w, h), wait = []; let next = 0, done = 0, missed = 0
@@ -188,13 +193,13 @@ async function render(again) {
     if (goal && !end && !again && !missed && Math.abs(got / goal - 1) > 0.06) { trim[1] *= got / goal; return render(t0) }
     bar(0); repaint(); $('#download').disabled = !pieces.length
     const secs = ((performance.now() - t0) / 1000).toFixed(0)
-    say((missed ? `${missed} of the gardens did not grow. ` : '') + (end === 'full' && got < goal * 0.9 ? `${state.pen ? `A ${state.pen} mm pen` : 'Even the finest pen'} fills this sheet in ${fmtH(got)} hours. ${[state.pen > 0.1 ? 'A finer pen' : '', state.full < 3 ? 'more gardens deep' : ''].filter(Boolean).join(' or ').replace(/^m/, 'M') || 'Bigger paper'} would take longer.` : end === 'bare' && got > goal * 1.1 ? `Even drawn lightly it takes ${fmtH(got)} hours. Smaller paper${state.full > 1 ? ' or fewer gardens deep' : ''} would take less.` : `Grown here in ${secs} s from ${G.length === 1 ? 'one seed' : G.length + ' seeds'}, every flower at its own size.`), !!missed)
+    say((missed ? `${missed} of the gardens did not grow. ` : '') + (end === 'full' && got < goal * 0.9 ? `${state.pen ? `A ${state.pen} mm pen` : 'Even the finest pen'} fills this sheet in ${fmtH(got)} hours. ${[state.pen > 0.1 ? 'A finer pen' : '', plantSize() > 1.05 ? 'smaller plants, so more of them,' : ''].filter(Boolean).join(' or ').replace(/^s/, 'S') || 'Bigger paper'} would take longer.` : end === 'bare' && got > goal * 1.1 ? `Even drawn lightly it takes ${fmtH(got)} hours. Smaller paper${state.full > 1 ? ' or fewer gardens deep' : ''} would take less.` : `Grown here in ${secs} s from ${G.length === 1 ? 'one seed' : G.length + ' seeds'}.`), !!missed)
   } catch (e) { if (my === turn) { bar(0); say('It would not grow: ' + e.message, true) } }
 }
-const gkey = (g) => [g.seed, g.w, g.h, state.season, state.visitors].join('|')
+const gkey = (g) => [g.seed, g.w, g.h, g.z, state.season, state.visitors].join('|')
 // the thickest pen that can fill the hours, and how close its strokes must lie: tried on a few of the gardens
 async function suit(G, text, goal) {
-  const pickN = Math.min(G.length, 4), S = Array.from({ length: pickN }, (_, i) => Math.floor((i + 0.5) * G.length / pickN)), want = goal, share = { 1: 1, 2: 0.66, 3: 0.6 }[state.full]
+  const pickN = Math.min(G.length, 4), S = Array.from({ length: pickN }, (_, i) => Math.floor((i + 0.5) * G.length / pickN)), want = goal, share = { 1: 1, 2: 0.66 }[state.full]
   const H = async (pen, sp) => { const R = await Promise.all(S.map(async (i) => ask({ lay: { text: await text[i], key: gkey(G[i]), pen, spacing: sp, garden: G[i], measure: true } }))); return R.reduce((s, r) => s + hours(r.ink, r.count), 0) * G.length / pickN * (state.full === 1 ? 0.98 : share) * trim[1] }
   let pen = 0.1, h = 0; for (const p of state.pen ? [state.pen] : [0.5, 0.3, 0.2, 0.1]) { pen = p; h = await H(p, p * 0.95); if (h >= want) break }
   if (h <= want) return [pen, pen * 0.95, 'full']

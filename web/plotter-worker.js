@@ -41,15 +41,15 @@ self.onmessage = async (e) => {
   const { id, grow, lay } = e.data
   try {
     if (grow) {
-      const lua = await ready, w = +grow.w, h = +grow.h, seed = Math.round(+grow.seed), season = /^(spring|summer|autumn)$/.test(grow.season) ? grow.season : 'summer'
+      const lua = await ready, w = +grow.w, h = +grow.h, z = Math.min(4, Math.max(1, +grow.scale || 1)), seed = Math.round(+grow.seed), season = /^(spring|summer|autumn)$/.test(grow.season) ? grow.season : 'summer'
       try {
-        const text = await lua.doString(`return require("pen").grow(${w}, ${h}, { seed = ${seed}, visitors = ${!!grow.visitors}${season === 'summer' ? '' : `, season = "${season}"`} })`)
+        const text = await lua.doString(`return require("pen").grow(${w}, ${h}, { scale = ${z}, seed = ${seed}, visitors = ${!!grow.visitors}${season === 'summer' ? '' : `, season = "${season}"`} })`)
         const b = await zip(text); self.postMessage({ id, text: b }, [b])
       } finally { lua.global.setTop(0) }           // or every page stays in memory
     } else {
       const [{ compose }, { ground }] = await tools
       if (held[0] !== lay.key) held = [lay.key, await unzip(lay.text)]
-      const r = compose(held[1], { pen: lay.pen, spacing: lay.spacing, seed: lay.garden.seed, mine: ground(lay.garden) })
+      const r = compose(held[1], { pen: lay.pen, spacing: lay.spacing, seed: lay.garden.seed, scale: lay.garden.z || 1, mine: ground(lay.garden) })
       if (lay.measure) return self.postMessage({ id, count: r.count, ink: r.ink })
       const buffers = [r.cover.m.buffer]; for (const [, l] of r.groups) for (const a of l) buffers.push(a.buffer)
       self.postMessage({ id, piece: r }, buffers)

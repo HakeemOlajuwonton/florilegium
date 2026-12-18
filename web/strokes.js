@@ -103,22 +103,22 @@ function brush(ps, ax, sp, R, edge, glow) {
 }
 
 // ---------------------------------------------------------------- which pen: one name for flor's own inks, one for the plant's
-function names(what, p) {
+function names(what, p, z2 = 1) {
   const L = p.L, [r, g, b] = p.rgb, warm = r > b * 1.02, i = p.tag.indexOf(':'), kind = i < 0 ? '-' : p.tag.slice(0, i), col = i < 0 ? '' : p.tag.slice(i + 1), line = what === 'line' || what === 'rim' || what === 'deep'
-  const delft = warm ? 'accent' : line ? (L < 0.8 || what !== 'rim' ? 'dark' : 'pale') : p.ghost || L > 0.7 || what === 'wash' ? 'pale' : L < 0.37 ? 'dark' : 'mid'
+  const delft = warm ? 'accent' : line ? (what === 'rim' && ((L >= 0.65 && !p.stem) || p.ghost) ? 'pale' : 'dark') : p.ghost || L > 0.7 || what === 'wash' ? 'pale' : L < 0.37 ? 'dark' : 'mid'
   let own
   if (kind === 'visitor') own = warm ? 'ochre' : 'earth'
   else if (kind === 'shell' || kind === 'tracery') own = 'earth'
   else if (p.half || p.stem || p.raw || kind === 'leaf' || kind === 'frond' || kind === 'tendril' || kind === '-') own = warm && (p.raw || !p.half) && kind !== 'leaf' ? 'ochre' : line ? 'stem' : 'leaf'
   else if (warm && col !== 'red' && col !== 'orange') own = 'ochre'
-  else if (L < 0.36 && p.area < 40 && col !== 'violet') own = line ? 'stem' : 'leaf'
+  else if (L < 0.36 && p.area < 40 * z2 && col !== 'violet') own = line ? 'stem' : 'leaf'
   else own = 'petal-' + (col || 'blue') + (line ? '+' : what === 'wash' || p.ghost ? '-' : '')
   return delft + ' ' + own
 }
 
 // ---------------------------------------------------------------- a garden: its recording in, its strokes out
 export function compose(text, o) {
-  const pen = o.pen, sp = o.spacing || pen * 1.08, { page, ev, at } = parse(text), [PW, PH] = page, sheet = PW * PH, R = rng(o.seed || 1), parts = [], stack = []
+  const pen = o.pen, sp = o.spacing || pen * 1.08, { page, ev, at } = parse(text), [PW, PH] = page, z = o.scale || 1, z2 = z * z, sheet = PW * PH, R = rng(o.seed || 1), parts = [], stack = []
   let last = null
   const make = (ps, e, x) => { const p = Object.assign({ ps, rgb: e.rgb, ax: e.ax, tag: e.tag, organ: e.organ || 0, L: light(e.rgb), bare: [], dark: [], blot: [], S: [], white: Math.min(...e.rgb) > 0.97 }, x); p.area = ps ? ps.reduce((s, q) => s + q.area, 0) : 0; p.ghost = e.tag.startsWith('ghost'); parts.push(p); return p }
   const mid = (ps) => { let A = 0, x = 0, y = 0; for (const p of ps) { A += p.area; x += p.cx * p.area; y += p.cy * p.area } return [x / A, y / A] }
@@ -127,14 +127,14 @@ export function compose(text, o) {
     if (e.k === 'W') {
       const ps = e.subs.map((s) => shape(s.a)).filter(Boolean), A = ps.reduce((s, q) => s + q.area, 0)
       if (!ps.length) { stack.push('none'); continue } if (A > 0.2 * sheet) { stack.push('page'); continue }
-      if (last && last.ps && Math.abs(last.area - A) < 0.03 * A) { const a = mid(last.ps), b = mid(ps); if (hyp(a[0] - b[0], a[1] - b[1]) < 0.3) { last.ax = e.ax; stack.push(last); continue } }
+      if (last && last.ps && Math.abs(last.area - A) < 0.03 * A) { const a = mid(last.ps), b = mid(ps); if (hyp(a[0] - b[0], a[1] - b[1]) < 0.3 * z) { last.ax = e.ax; stack.push(last); continue } }
       stack.push(make(ps, { rgb: [1, 1, 1], ax: e.ax, tag: e.tag, organ: e.organ }, { pending: true })); continue
     }
     if (e.k === 'U') { last = stack.pop(); if (typeof last !== 'object') last = null; continue }
     if (stack.length && stack[stack.length - 1] === 'none') continue
     const white = Math.min(...e.rgb) > 0.97
     if (e.k === 'S') {
-      if (top) { if (e.w >= 0.45) top.rim = true; else if (!white && top.area > 30) for (const s of e.subs) if (s.a.length > 2) top.dark.push(s.a) }
+      if (top) { if (e.w >= 0.45 * z) top.rim = true; else if (!white && top.area > 30) for (const s of e.subs) if (s.a.length > 2) top.dark.push(s.a) }
       else if (e.op >= 0.3) make(null, e, { raw: true, lines: e.subs.filter((s) => s.a.length > 2).map((s) => s.closed ? ring({ a: s.a }) : s.a) })
       continue
     }
@@ -146,12 +146,12 @@ export function compose(text, o) {
     }
     if (e.op < 0.7) continue
     const qs = e.subs.map((s) => [shape(s.a), s.mid]).filter((q) => q[0])
-    if (qs.length > 1 && !white && qs.reduce((s, q) => s + q[0].area, 0) > 3 && joined(qs.map((q) => q[0]))) { last = make(qs.map((q) => q[0]), e); continue }
+    if (qs.length > 1 && !white && qs.reduce((s, q) => s + q[0].area, 0) > 3 * z2 && joined(qs.map((q) => q[0]))) { last = make(qs.map((q) => q[0]), e); continue }
     for (const [q, m] of qs) {
       const mw = 2 * q.area / q.len
       if (mw < pen * 1.15 && m && !white) { make([q], e, { raw: true, lines: [m] }); last = null; continue }
       if (q.area < 0.25) { if (!white && q.area > 0.03) { const r = Math.max(0.06, Math.sqrt(q.area / PI) - pen / 2), c = new Float64Array(18); for (let i = 0; i < 9; i++) { c[2 * i] = q.cx + r * Math.cos(i * PI / 4); c[2 * i + 1] = q.cy + r * Math.sin(i * PI / 4) } make([q], e, { raw: true, lines: [c] }) } continue }
-      last = make([q], e); if (m && mw < (e.tag === '-' ? 3 : 1.1) && q.len / 2 > 7 * mw) { last.stem = m; last.mw = mw }
+      last = make([q], e); if (m && mw < (e.tag === '-' ? 3 : 1.1) * z && q.len / 2 > 7 * mw) { last.stem = m; last.mw = mw }
     }
   }
   // only what grows on this garden's own ground: a flower is in or out whole, by where it stands; a
@@ -166,15 +166,15 @@ export function compose(text, o) {
     for (let i = parts.length - 1; i >= 0; i--) if (parts[i].gone) parts.splice(i, 1)
   }
   // what is on top, at a tenth of a millimetre
-  const r = o.res || 0.1, GW = Math.ceil(PW / r) + 2, GH = Math.ceil(PH / r) + 2, own = new (parts.length < 65000 ? Uint16Array : Uint32Array)(GW * GH), bare = new own.constructor(GW * GH)
+  const r = o.res || Math.max(0.1, Math.sqrt(PW * PH / 1.3e7)), GW = Math.ceil(PW / r) + 2, GH = Math.ceil(PH / r) + 2, own = new (parts.length < 65000 ? Uint16Array : Uint32Array)(GW * GH), bare = new own.constructor(GW * GH)
   const xs = []
   function fill(map, ps, id, within, keep) {
     let y0 = 1e9, y1 = -1e9; for (const p of ps) { y0 = Math.min(y0, p.y0); y1 = Math.max(y1, p.y1) }
     for (const p of ps) for (let j = Math.max(0, Math.ceil(p.y0 / r - 0.5)); j <= Math.min(GH - 1, Math.floor(p.y1 / r - 0.5)); j++) {
       const y = (j + 0.5) * r, a = p.a; xs.length = 0; for (let i = 0, k = p.n - 1; i < p.n; k = i++) { const yi = a[2 * i + 1], yk = a[2 * k + 1]; if ((yi > y) !== (yk > y)) xs.push(a[2 * i] + (y - yi) / (yk - yi) * (a[2 * k] - a[2 * i])) }
-      xs.sort((u, v) => u - v); for (let q = 0; q + 1 < xs.length; q += 2) for (let i = Math.max(0, Math.ceil(xs[q] / r - 0.5)), e = Math.min(GW - 1, Math.floor(xs[q + 1] / r - 0.5)); i <= e; i++) if ((!within || any(within, (i + 0.5) * r, y)) && (!keep || keep((i + 0.5) * r, y, 9))) map[j * GW + i] = id }
+      xs.sort((u, v) => u - v); for (let q = 0; q + 1 < xs.length; q += 2) for (let i = Math.max(0, Math.ceil(xs[q] / r - 0.5)), e = Math.min(GW - 1, Math.floor(xs[q + 1] / r - 0.5)); i <= e; i++) if ((!within || any(within, (i + 0.5) * r, y)) && (!keep || keep((i + 0.5) * r, y, 9 * z))) map[j * GW + i] = id }
   }
-  function trace(map, a, id, rad, closed, keep) { const n = a.length / 2, k = Math.ceil(rad / r); for (let i = closed ? 0 : 1; i < n; i++) { const j = (i + n - 1) % n, x0 = a[2 * j], y0 = a[2 * j + 1], x1 = a[2 * i], y1 = a[2 * i + 1], m = Math.max(1, Math.ceil(hyp(x1 - x0, y1 - y0) / r)); for (let q = 0; q <= m; q++) { const cx = (x0 + (x1 - x0) * q / m) / r, cy = (y0 + (y1 - y0) * q / m) / r, u = cx | 0, v = cy | 0; for (let dy = -k; dy <= k; dy++) for (let dx = -k; dx <= k; dx++) { if (k && (u + dx + 0.5 - cx) ** 2 + (v + dy + 0.5 - cy) ** 2 > (rad / r) ** 2) continue; const X = u + dx, Y = v + dy; if (X >= 0 && Y >= 0 && X < GW && Y < GH && (!keep || keep(cx * r, cy * r, 9))) map[Y * GW + X] = id } } } }
+  function trace(map, a, id, rad, closed, keep) { const n = a.length / 2, k = Math.ceil(rad / r); for (let i = closed ? 0 : 1; i < n; i++) { const j = (i + n - 1) % n, x0 = a[2 * j], y0 = a[2 * j + 1], x1 = a[2 * i], y1 = a[2 * i + 1], m = Math.max(1, Math.ceil(hyp(x1 - x0, y1 - y0) / r)); for (let q = 0; q <= m; q++) { const cx = (x0 + (x1 - x0) * q / m) / r, cy = (y0 + (y1 - y0) * q / m) / r, u = cx | 0, v = cy | 0; for (let dy = -k; dy <= k; dy++) for (let dx = -k; dx <= k; dx++) { if (k && (u + dx + 0.5 - cx) ** 2 + (v + dy + 0.5 - cy) ** 2 > (rad / r) ** 2) continue; const X = u + dx, Y = v + dy; if (X >= 0 && Y >= 0 && X < GW && Y < GH && (!keep || keep(cx * r, cy * r, 9 * z))) map[Y * GW + X] = id } } } }
   parts.forEach((p, i) => { if (p.ps) fill(own, p.ps, i + 1, p.within, p.cross && o.mine); if (p.raw) for (const l of p.lines) trace(own, l, i + 1, 0, false, p.cross && o.mine); if (!p.raw) for (const b of p.bare) if (b.area > 0.08) { fill(bare, [b], i + 1); trace(bare, b.a, i + 1, pen * 0.5 + 0.04, true) } })
   const israw = Uint8Array.from([0, ...parts.map((p) => p.raw ? 1 : 0)]), D = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]], h2 = Math.max(1, Math.round((o.halo || 0.2) / r))
   const near = D.map(([x, y]) => Math.round(y) * GW + Math.round(x)), far = D.map(([x, y]) => Math.round(y * h2) * GW + Math.round(x * h2)), edge = o.edge == null ? 3 : o.edge
@@ -188,7 +188,7 @@ export function compose(text, o) {
       const c = (y / r | 0) * GW + (x / r | 0), w = own[c]; if (w > id || (f.in && w !== id) || (f.bare && bare[c] === id)) return false
       for (let k = 0; k < 8; k++) { if (own[c + near[k]] > id) return false; const q = own[c + far[k]]; if (q > id && !israw[q]) return false }
       if (f.half && !inside(f.half, x, y)) return false; if (f.blot && !any(f.blot, x, y)) return false
-      if (p.within && !any(p.within, x, y)) return false; if (p.cross && o.mine && !o.mine(x, y, 9)) return false; if (p.cut && any(p.cut, x, y)) return false
+      if (p.within && !any(p.within, x, y)) return false; if (p.cross && o.mine && !o.mine(x, y, 9 * z)) return false; if (p.cut && any(p.cut, x, y)) return false
       if (f.self && p.ps.length > 1) for (const q of p.ps) if (q !== f.self && inside(q, x, y)) return false
       return true }
     for (let i = 0; i + 1 < a.length; i += 2) {
@@ -201,7 +201,7 @@ export function compose(text, o) {
   }
   const stems = parts.filter((p) => p.stem)
   parts.forEach((p, i) => {
-    const id = i + 1, K = (w) => names(w, p), put = (w, a, f) => lay(K(w), a, p, id, f || {})
+    const id = i + 1, K = (w) => names(w, p, z2), put = (w, a, f) => lay(K(w), a, p, id, f || {})
     const start = p.stem || (p.raw && p.lines.length === 1 && p.lines[0].length > 18 ? p.lines[0] : null)
     if (start) { const c = stems.filter((q) => q !== p && inside(q.ps[0], start[0], start[1])).map((q) => q.ps[0]); if (c.length) p.cut = c }    // a branch grows out of its stem, not over it
     if (p.raw) { for (const l of p.lines) put('line', l); return }

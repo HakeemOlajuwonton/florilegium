@@ -4,9 +4,10 @@
 -- (plotter.html). MIT License: see LICENSE.
 local ink = require("florilegium-ink")
 local sqrt, fmt, concat = math.sqrt, string.format, table.concat
-local S = 25.4 / 72                              -- bp -> mm
+local S = 25.4 / 72                              -- bp -> mm, times the plants' size on paper (grow's scale)
 local subs, cur = {}, nil
-local function P(x, y) local T = ink.get_transform() return (T[1]*x + T[3]*y + T[5]) * S, (T[2]*x + T[4]*y + T[6]) * S end
+local Z = S
+local function P(x, y) local T = ink.get_transform() return (T[1]*x + T[3]*y + T[5]) * Z, (T[2]*x + T[4]*y + T[6]) * Z end
 local function start(x, y) cur = { x, y, ops = "m" } subs[#subs + 1] = cur end
 local function add(x, y) cur[#cur + 1] = x cur[#cur + 1] = y end
 local function bez(x1, y1, x2, y2, x3, y3)
@@ -68,7 +69,7 @@ local depth = 0
 local function nums(t) local o = {} for i = 1, #t do o[i] = fmt("%.3f", t[i]) end return concat(o, " ") end
 local function emit(kind, c, op, mult, w)
   local T = ink.get_transform()
-  local o = { fmt("E %s %d %.3f %.3f %.3f %.2f %d %.3f %.2f %s %d", kind, lay, c and c[1] or 0, c and c[2] or 0, c and c[3] or 0, op or 1, mult and 1 or 0, (w or 0) * S, math.deg(math.atan(T[4], T[3])), tag, organ) }
+  local o = { fmt("E %s %d %.3f %.3f %.3f %.2f %d %.3f %.2f %s %d", kind, lay, c and c[1] or 0, c and c[2] or 0, c and c[3] or 0, op or 1, mult and 1 or 0, (w or 0) * Z, math.deg(math.atan(T[4], T[3])), tag, organ) }
   for _, s in ipairs(subs) do
     o[#o + 1] = (s.closed and "C " or "O ") .. nums(s)
     if s.mid then o[#o + 1] = "M " .. nums(s.mid) end
@@ -107,10 +108,13 @@ function native.draw(kind, s, z, o)
 end
 
 local M = {}
--- one garden, w by h mm, grown over its whole page. o: seed, and florilegium-svg's other options
+-- one garden, w by h mm on paper, grown over its whole page. o: seed, scale (the plants at that many
+-- times their own size: the page they grow on is that much smaller), and florilegium-svg's other options
 function M.grow(w, h, o)
+  local z = tonumber(o.scale) or 1 o.scale = nil Z = S * z
+  local pw, ph = w / z, h / z
   groups, group, subs, cur, depth, lay, tag, organ, organs, places = {}, {}, {}, nil, 0, 5, "-", 0, 0, {}
-  local q = { head = false, paper = { fmt("%.3fmm", w), fmt("%.3fmm", h) }, left = fmt("%.3fmm", w - 5), right = "4mm", top = "8mm", bottom = "10mm", headsep = "1mm", footskip = "5mm" }
+  local q = { head = false, paper = { fmt("%.3fmm", pw), fmt("%.3fmm", ph) }, left = fmt("%.3fmm", pw - 5), right = "4mm", top = "8mm", bottom = "10mm", headsep = "1mm", footskip = "5mm" }
   for k, v in pairs(o) do q[k] = v end
   local _, _, more = require("florilegium-svg").page(q)
   groups[#groups] = nil                          -- the head rule, flushed last

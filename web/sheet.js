@@ -8,29 +8,29 @@ export function dice(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () =
 // which gardens, where: front first. Each has a territory with wandering borders; a garden is
 // grown a little larger than its own, so that it reaches them. A fuller sheet has more layers
 // of gardens, one behind the other, their borders in other places
-const LAP = 34
-export function plan({ w, h, seed, full = 1 }) {
-  const R = dice(seed), out = []
+const BASE_LAP = 34
+export function plan({ w, h, seed, full = 1, scale = 1 }) {
+  const R = dice(seed), out = [], s = scale, LAP = BASE_LAP * s
   for (let z = 0; z < full; z++) {
-    const cols = Math.max(1, Math.round(w / 205)), rows = Math.max(1, Math.round(h / 290)), n0 = out.length, odd = z % 2
+    const cols = Math.max(1, Math.round(w / (205 * s))), rows = Math.max(1, Math.round(h / (290 * s))), n0 = out.length, odd = z % 2
     const cw = w / cols, ch = h / rows, warp = [R(), R(), R(), R(), R(), R()].map((v) => v * 6.28), cells = []
     for (let j = 0; j < rows + odd; j++) for (let i = 0; i < cols + odd; i++) {
       const c = { cx: (i + (odd ? 0 : 0.5) + (R() - 0.5) * 0.34) * cw, cy: (j + (odd ? 0 : 0.5) + (R() - 0.5) * 0.26) * ch }
-      const x0 = Math.max(0, (i - odd / 2) * cw - LAP), x1 = Math.min(w, (i + 1 - odd / 2) * cw + LAP), y0 = Math.max(0, (j - odd / 2) * ch - (j ? LAP + 18 : 0)), y1 = Math.min(h, (j + 1 - odd / 2) * ch + LAP)
+      const x0 = Math.max(0, (i - odd / 2) * cw - LAP), x1 = Math.min(w, (i + 1 - odd / 2) * cw + LAP), y0 = Math.max(0, (j - odd / 2) * ch - (j ? LAP + 18 * s : 0)), y1 = Math.min(h, (j + 1 - odd / 2) * ch + LAP)
       cells.push(Object.assign(c, { seed: 1 + Math.floor(R() * 999998), w: Math.round(x1 - x0), h: Math.round(y1 - y0), x: Math.floor(x0), y: Math.floor(y0), flip: R() < 0.5, row: j, k: R(), layer: z }))
     }
-    const all = cells.map((c) => [c.cx, c.cy]); cells.forEach((c, i) => { c.land = { i, all, cw, ch, warp } })
+    const all = cells.map((c) => [c.cx, c.cy]); cells.forEach((c, i) => { c.land = { i, all, cw, ch, warp, z: s } })
     cells.sort((a, b) => a.row - b.row || a.k - b.k); out.push(...cells)
   }
   return out
 }
 // is a place on this garden's own ground, or no more than `reach` mm past it? (garden's coordinates)
 export function ground(g) {
-  const { i, all, cw, ch, warp: q } = g.land; if (all.length === 1) return null
+  const { i, all, cw, ch, warp: q, z = 1 } = g.land; if (all.length === 1) return null
   const far = (c, x, y) => Math.hypot((x - c[0]) / cw, (y - c[1]) / ch) * Math.min(cw, ch)
   return (u, v, reach) => {
     let x = g.flip ? g.x + g.w - u : g.x + u, y = g.y + v
-    const X = x + 13 * Math.sin(y * 0.038 + q[0]) + 8 * Math.sin(y * 0.091 + x * 0.03 + q[1]) + 4 * Math.sin(y * 0.21 + q[2]), Y = y + 13 * Math.sin(x * 0.041 + q[3]) + 8 * Math.sin(x * 0.087 + y * 0.03 + q[4]) + 4 * Math.sin(x * 0.2 + q[5])
+    const u0 = x / z, v0 = y / z, X = x + z * (13 * Math.sin(v0 * 0.038 + q[0]) + 8 * Math.sin(v0 * 0.091 + u0 * 0.03 + q[1]) + 4 * Math.sin(v0 * 0.21 + q[2])), Y = y + z * (13 * Math.sin(u0 * 0.041 + q[3]) + 8 * Math.sin(u0 * 0.087 + v0 * 0.03 + q[4]) + 4 * Math.sin(u0 * 0.2 + q[5]))
     const d = far(all[i], X, Y) - reach * 2; for (let k = 0; k < all.length; k++) if (k !== i && far(all[k], X, Y) < d) return false
     return true
   }
@@ -59,8 +59,8 @@ export class Cover {
       }
       if (keep.length) out.push([key, keep])
     }
-    const c = g.cover, q = c.r / r
-    for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) if (c.m[j * c.w + i]) { const x = (at.flip ? at.x + g.w - (i + 0.5) * c.r : at.x + (i + 0.5) * c.r) / r | 0, y = (at.y + (j + 0.5) * c.r) / r | 0; if (x >= 0 && y >= 0 && x + 1 < w && y + 1 < h) m[(y + 1) * w + x + 1] = 1 }
+    const c = g.cover, n = Math.max(1, Math.ceil(c.r / r))     // a coarse cell covers all the fine ones under it
+    for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) if (c.m[j * c.w + i]) for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const u = (i + (a + 0.5) / n) * c.r, x = (at.flip ? at.x + g.w - u : at.x + u) / r | 0, y = (at.y + (j + (b + 0.5) / n) * c.r) / r | 0; if (x >= 0 && y >= 0 && x + 1 < w && y + 1 < h) m[(y + 1) * w + x + 1] = 1 }
     return { groups: out, count, ink }
   }
 }
